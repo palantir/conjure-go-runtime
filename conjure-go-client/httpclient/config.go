@@ -64,6 +64,8 @@ type ClientConfig struct {
 	ProxyFromEnvironment *bool `json:"proxy-from-environment,omitempty" yaml:"proxy-from-environment,omitempty"`
 	// ProxyURL uses the provided URL for proxying the request. Schemes http, https, and socks5 are supported.
 	ProxyURL *string `json:"proxy-url,omitempty" yaml:"proxy-url,omitempty"`
+	// ProxyUserAgent sets the User-Agent header sent on CONNECT requests to an HTTP(S) proxy.
+	ProxyUserAgent *string `json:"proxy-user-agent,omitempty" yaml:"proxy-user-agent,omitempty"`
 
 	// MaxNumRetries controls the number of times the client will retry retryable failures.
 	// If unset, this defaults to twice the number of URIs provided.
@@ -251,6 +253,9 @@ func MergeClientConfig(conf, defaults ClientConfig) ClientConfig {
 	if conf.ProxyURL == nil {
 		conf.ProxyURL = defaults.ProxyURL
 	}
+	if conf.ProxyUserAgent == nil {
+		conf.ProxyUserAgent = defaults.ProxyUserAgent
+	}
 
 	if len(defaults.Metrics.Tags) != 0 {
 		if conf.Metrics.Tags == nil {
@@ -356,6 +361,9 @@ func configToParams(c ClientConfig) ([]ClientParam, error) {
 	if c.ProxyURL != nil {
 		params = append(params, WithProxyURL(*c.ProxyURL))
 	}
+	if c.ProxyUserAgent != nil {
+		params = append(params, WithProxyUserAgent(*c.ProxyUserAgent))
+	}
 
 	// Timeouts
 
@@ -442,6 +450,7 @@ func newValidatedClientParamsFromConfig(ctx context.Context, config ClientConfig
 		HTTP2PingTimeout:              derefPtr(config.HTTP2PingTimeout, defaultHTTP2PingTimeout),
 		HTTP2ReadIdleTimeout:          derefPtr(config.HTTP2ReadIdleTimeout, defaultHTTP2ReadIdleTimeout),
 		ProxyFromEnvironment:          derefPtr(config.ProxyFromEnvironment, true),
+		ProxyUserAgent:                config.ProxyUserAgent,
 		TLSHandshakeTimeout:           derefPtr(config.TLSHandshakeTimeout, defaultTLSHandshakeTimeout),
 		TLSConfigurationParams: refreshingclient.TLSConfigurationParams{
 			MinVersion:            config.Security.TLSMinVersion,

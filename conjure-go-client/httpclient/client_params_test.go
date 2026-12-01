@@ -116,6 +116,22 @@ func TestBuilder(t *testing.T) {
 			},
 		},
 		{
+			Name:  "ProxyUserAgent by default",
+			Param: nil,
+			Test: func(t *testing.T, client *clientImpl) {
+				transport, _ := unwrapTransport(client.client.Current().Transport)
+				assert.Nil(t, transport.ProxyConnectHeader)
+			},
+		},
+		{
+			Name:  "ProxyUserAgent",
+			Param: WithProxyUserAgent("my-service/1.2.3"),
+			Test: func(t *testing.T, client *clientImpl) {
+				transport, _ := unwrapTransport(client.client.Current().Transport)
+				assert.Equal(t, http.Header{"User-Agent": {"my-service/1.2.3"}}, transport.ProxyConnectHeader)
+			},
+		},
+		{
 			Name:  "TLSConfig",
 			Param: WithTLSConfig(&tls.Config{InsecureSkipVerify: true}),
 			Test: func(t *testing.T, client *clientImpl) {

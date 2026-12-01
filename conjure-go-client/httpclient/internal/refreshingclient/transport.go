@@ -46,6 +46,7 @@ type TransportParams struct {
 	TLSHandshakeTimeout           time.Duration
 	ProxyURL                      *url.URL
 	ProxyFromEnvironment          bool
+	ProxyUserAgent                *string
 	HTTP2ReadIdleTimeout          time.Duration
 	HTTP2PingTimeout              time.Duration
 	DisableTLS12FallbackOnTimeout bool
@@ -356,6 +357,9 @@ func newTransport(ctx context.Context, p TransportParams, tlsConfig *tls.Config,
 		IdleConnTimeout:       p.IdleConnTimeout,
 		TLSHandshakeTimeout:   p.TLSHandshakeTimeout,
 		ResponseHeaderTimeout: p.ResponseHeaderTimeout,
+	}
+	if p.ProxyUserAgent != nil {
+		transport.ProxyConnectHeader = http.Header{"User-Agent": {*p.ProxyUserAgent}}
 	}
 
 	if !p.DisableHTTP2 {
