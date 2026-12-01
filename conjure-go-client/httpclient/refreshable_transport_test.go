@@ -90,6 +90,42 @@ func TestHTTPClientProxyURLOverrides(t *testing.T) {
 	}
 }
 
+func TestHTTPClientProxyUserAgentRefresh(t *testing.T) {
+	config := httpclient.ClientConfig{ServiceName: "test", ProxyUserAgent: new("my-service/1.0.0")}
+	configs := refreshable.New(config)
+	clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), configs)
+	require.NoError(t, err)
+	initial := unwrapTransport(clients.Current().Transport)
+	require.Equal(t, http.Header{"User-Agent": {"my-service/1.0.0"}}, initial.ProxyConnectHeader)
+	config.ConnectTimeout = new(time.Second)
+	configs.Update(config)
+	require.Same(t, initial, unwrapTransport(clients.Current().Transport))
+	for _, proxyUserAgent := range []*string{new("my-service/2.0.0"), nil} {
+		config.ProxyUserAgent = proxyUserAgent
+		configs.Update(config)
+		current := unwrapTransport(clients.Current().Transport)
+		require.NotSame(t, initial, current)
+		if proxyUserAgent == nil {
+			require.Nil(t, current.ProxyConnectHeader)
+		} else {
+			require.Equal(t, http.Header{"User-Agent": {*proxyUserAgent}}, current.ProxyConnectHeader)
+		}
+		initial = current
+	}
+}
+
+func TestHTTPClientProxyUserAgentOverrides(t *testing.T) {
+	config := refreshable.New(httpclient.ClientConfig{ServiceName: "test", ProxyUserAgent: new("config-service/1.0.0")})
+	clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), config,
+		httpclient.WithProxyUserAgent("other-service/1.0.0"),
+		httpclient.WithProxyUserAgent("my-service/1.0.0"))
+	require.NoError(t, err)
+	transport := unwrapTransport(clients.Current().Transport)
+	require.Equal(t, http.Header{"User-Agent": {"my-service/1.0.0"}}, transport.ProxyConnectHeader)
+	config.Update(httpclient.ClientConfig{ServiceName: "test", ProxyUserAgent: new("updated-service/1.0.0")})
+	require.Same(t, transport, unwrapTransport(clients.Current().Transport))
+}
+
 func TestHTTPClientCloseIdleConnections(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	t.Cleanup(server.Close)

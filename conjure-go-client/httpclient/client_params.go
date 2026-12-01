@@ -411,6 +411,17 @@ func WithProxyURL(proxyURLString string) ClientOrHTTPClientParam {
 	})
 }
 
+// WithProxyUserAgent sets the User-Agent header sent on CONNECT requests to an HTTP(S) proxy.
+func WithProxyUserAgent(userAgent string) ClientOrHTTPClientParam {
+	return clientOrHTTPClientParamFunc(func(b *httpClientBuilder) error {
+		b.TransportParams = refreshable.View(b.TransportParams, func(p refreshingclient.TransportParams) refreshingclient.TransportParams {
+			p.ProxyUserAgent = &userAgent
+			return p
+		})
+		return nil
+	})
+}
+
 // WithTLSConfig sets the SSL/TLS configuration for the HTTP client's Transport using a copy of the provided config.
 // The palantir/pkg/tlsconfig package is recommended to build a tls.Config from sane defaults.
 func WithTLSConfig(conf *tls.Config) ClientOrHTTPClientParam {
