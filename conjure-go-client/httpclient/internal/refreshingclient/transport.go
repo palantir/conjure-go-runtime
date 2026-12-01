@@ -57,6 +57,7 @@ type TransportParams struct {
 type TLSConfigurationParams struct {
 	MinVersion            *uint16
 	MaxVersion            uint16
+	ServerName            string
 	CAFiles               []string
 	CertFile              string
 	KeyFile               string

@@ -168,6 +168,66 @@ func TestWithTLSVersionBoundsOverridesClonedTLSConfig(t *testing.T) {
 	}
 }
 
+func TestWithTLSServerName(t *testing.T) {
+	// The httptest certificate is valid for example.com and the loopback addresses.
+	for _, test := range []struct {
+		name       string
+		serverName string
+		succeeds   bool
+	}{
+		{"unset verifies the URL host", "", true},
+		{"certificate name", "example.com", true},
+		{"other name", "example.org", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, test.serverName, r.TLS.ServerName)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			caBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+			client, err := httpclient.NewClientWithContext(t.Context(),
+				httpclient.WithBaseURLs([]string{server.URL}),
+				httpclient.WithTLSCABytes(refreshable.New([][]byte{caBytes})),
+				httpclient.WithTLSServerName(test.serverName),
+				httpclient.WithMaxRetries(0),
+			)
+			require.NoError(t, err)
+			_, err = client.Get(t.Context())
+			if test.succeeds {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "certificate is valid for example.com")
+			}
+		})
+	}
+}
+
+func TestWithTLSServerNameOverridesClonedTLSConfig(t *testing.T) {
+	original := &tls.Config{ServerName: "original.example.com"}
+	client, err := httpclient.NewHTTPClientWithContext(t.Context(),
+		httpclient.WithTLSConfig(original),
+		httpclient.WithTLSServerName("example.com"))
+	require.NoError(t, err)
+	require.Equal(t, "example.com", unwrapTransport(client.Transport).TLSClientConfig.ServerName)
+	require.Equal(t, "original.example.com", original.ServerName)
+}
+
+func TestWithTLSServerNameSurvivesConfigRefresh(t *testing.T) {
+	config := httpclient.ClientConfig{ServiceName: "test"}
+	configs := refreshable.New(config)
+	clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), configs,
+		httpclient.WithTLSServerName("example.com"))
+	require.NoError(t, err)
+	require.Equal(t, "example.com", unwrapTransport(clients.Current().Transport).TLSClientConfig.ServerName)
+
+	config.Security.TLSMaxVersion = new(uint16(tls.VersionTLS12))
+	configs.Update(config)
+	require.Equal(t, uint16(tls.VersionTLS12), unwrapTransport(clients.Current().Transport).TLSClientConfig.MaxVersion)
+	require.Equal(t, "example.com", unwrapTransport(clients.Current().Transport).TLSClientConfig.ServerName)
+}
+
 func TestTLSVersionDefaults(t *testing.T) {
 	client, err := httpclient.NewHTTPClientWithContext(t.Context())
 	require.NoError(t, err)

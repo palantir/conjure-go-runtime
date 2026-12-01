@@ -467,6 +467,24 @@ func WithTLSMaxVersion(version uint16) ClientOrHTTPClientParam {
 	})
 }
 
+// WithTLSServerName sets the name used to verify server certificates and sent as SNI, in place of the host of
+// the request URL, while preserving CA and client certificate refresh. The name applies to every URI of the client,
+// which is useful when a server is dialed by an address that its certificate does not identify. It also applies to
+// the TLS connection to an HTTPS proxy. An empty name restores the default behavior.
+// When combining with WithTLSConfig, apply WithTLSServerName after WithTLSConfig.
+func WithTLSServerName(serverName string) ClientOrHTTPClientParam {
+	return clientOrHTTPClientParamFunc(func(b *httpClientBuilder) error {
+		if b.TLSConfig != nil {
+			b.TLSConfig.ServerName = serverName
+		}
+		b.TransportParams = refreshable.View(b.TransportParams, func(p refreshingclient.TransportParams) refreshingclient.TransportParams {
+			p.TLSConfigurationParams.ServerName = serverName
+			return p
+		})
+		return nil
+	})
+}
+
 // WithTLSInsecureSkipVerify sets the InsecureSkipVerify field for the HTTP client's tls config.
 // This option should only be used in clients that have way to establish trust with servers.
 // If WithTLSConfig is used, the config's InsecureSkipVerify is set to true.

@@ -152,6 +152,7 @@ func (b *httpClientBuilder) getRefreshableTLSConfig(ctx context.Context) (refres
 		return refreshingclient.TLSParams{
 			MinVersion:            t1.TLSConfigurationParams.MinVersion,
 			MaxVersion:            t1.TLSConfigurationParams.MaxVersion,
+			ServerName:            t1.TLSConfigurationParams.ServerName,
 			CABytes:               caBytes,
 			CertFile:              t1.TLSConfigurationParams.CertFile,
 			KeyFile:               t1.TLSConfigurationParams.KeyFile,
