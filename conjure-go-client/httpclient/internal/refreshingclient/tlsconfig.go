@@ -31,6 +31,7 @@ import (
 type TLSParams struct {
 	MinVersion            *uint16
 	MaxVersion            uint16
+	ServerName            string
 	CABytes               [][]byte
 	CertFile              string
 	KeyFile               string
@@ -118,5 +119,6 @@ func NewTLSConfig(ctx context.Context, p TLSParams) (*tls.Config, error) {
 		tlsConfig.MinVersion = *p.MinVersion
 	}
 	tlsConfig.MaxVersion = p.MaxVersion
+	tlsConfig.ServerName = p.ServerName
 	return tlsConfig, nil
 }
