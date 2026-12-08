@@ -64,6 +64,7 @@ type TLSConfigurationParams struct {
 	InsecureSkipVerify    bool
 	DynamicCertReload     bool
 	DisableSystemCertPool bool
+	KeyExchangeMode       string
 }
 
 func NewRefreshableTransport(ctx context.Context, p refreshable.Refreshable[TransportParams], refreshableConfig refreshable.Validated[*TLSConfig], dialer ContextDialer) http.RoundTripper {

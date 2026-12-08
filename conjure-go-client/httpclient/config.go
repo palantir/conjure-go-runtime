@@ -145,6 +145,9 @@ type SecurityConfig struct {
 	// TLSMaxVersion sets the maximum TLS version using crypto/tls version constants.
 	// If unset or zero, the client uses the highest version supported by crypto/tls.
 	TLSMaxVersion *uint16 `json:"tls-max-version,omitempty" yaml:"tls-max-version,omitempty"`
+	// TLSKeyExchangeMode sets the TLS key exchange mode: PREFER_PQ, STRICT_PQ, or CLASSICAL. See TLSKeyExchangeMode.
+	// If unset, the client uses PREFER_PQ.
+	TLSKeyExchangeMode TLSKeyExchangeMode `json:"tls-key-exchange-mode,omitempty" yaml:"tls-key-exchange-mode,omitempty"`
 
 	// InsecureSkipVerify sets the InsecureSkipVerify field for the HTTP client's tls config.
 	// This option should only be used in clients that have other ways to establish trust with servers.
@@ -281,6 +284,9 @@ func MergeClientConfig(conf, defaults ClientConfig) ClientConfig {
 	}
 	if conf.Security.TLSMaxVersion == nil {
 		conf.Security.TLSMaxVersion = defaults.Security.TLSMaxVersion
+	}
+	if conf.Security.TLSKeyExchangeMode == "" {
+		conf.Security.TLSKeyExchangeMode = defaults.Security.TLSKeyExchangeMode
 	}
 	if conf.Security.InsecureSkipVerify == nil {
 		conf.Security.InsecureSkipVerify = defaults.Security.InsecureSkipVerify
@@ -421,6 +427,10 @@ func getClientTLSParams(c ClientConfig) []ClientParam {
 	if c.Security.TLSMaxVersion != nil {
 		params = append(params, WithTLSMaxVersion(*c.Security.TLSMaxVersion))
 	}
+	// Applied after the TLS version bounds because STRICT_PQ requires TLS 1.3.
+	if c.Security.TLSKeyExchangeMode != "" {
+		params = append(params, WithTLSKeyExchangeMode(c.Security.TLSKeyExchangeMode))
+	}
 	if derefPtr(c.Security.InsecureSkipVerify, false) {
 		params = append(params, WithTLSInsecureSkipVerify())
 	}
@@ -461,6 +471,7 @@ func newValidatedClientParamsFromConfig(ctx context.Context, config ClientConfig
 			InsecureSkipVerify:    derefPtr(config.Security.InsecureSkipVerify, false),
 			DynamicCertReload:     derefPtr(config.Security.DynamicCertReload, false),
 			DisableSystemCertPool: derefPtr(config.Security.DisableSystemCertPool, false),
+			KeyExchangeMode:       string(config.Security.TLSKeyExchangeMode),
 		},
 	}
 

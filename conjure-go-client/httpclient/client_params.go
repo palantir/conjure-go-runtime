@@ -431,6 +431,8 @@ func WithTLSConfig(conf *tls.Config) ClientOrHTTPClientParam {
 		} else {
 			b.TLSConfig = conf.Clone()
 		}
+		// A key exchange mode applied before this config does not apply to it.
+		b.TLSConfigKeyExchangeMode = nil
 		return nil
 	})
 }
@@ -461,6 +463,28 @@ func WithTLSMaxVersion(version uint16) ClientOrHTTPClientParam {
 		}
 		b.TransportParams = refreshable.View(b.TransportParams, func(p refreshingclient.TransportParams) refreshingclient.TransportParams {
 			p.TLSConfigurationParams.MaxVersion = version
+			return p
+		})
+		return nil
+	})
+}
+
+// WithTLSKeyExchangeMode sets the TLS key exchange mode while preserving CA and client certificate refresh. See
+// TLSKeyExchangeMode for the available modes. An empty mode is equivalent to TLSKeyExchangePreferPQ.
+// When combining with WithTLSConfig, apply WithTLSKeyExchangeMode after WithTLSConfig; if WithTLSConfig is applied
+// after WithTLSKeyExchangeMode, the key exchange groups of the provided config are used. The mode is applied after
+// the TLS version bounds regardless of the order of the params, so STRICT_PQ always requires TLS 1.3.
+func WithTLSKeyExchangeMode(mode TLSKeyExchangeMode) ClientOrHTTPClientParam {
+	return clientOrHTTPClientParamFunc(func(b *httpClientBuilder) error {
+		if err := refreshingclient.ValidateTLSKeyExchangeMode(string(mode)); err != nil {
+			return err
+		}
+		if b.TLSConfig != nil {
+			modeStr := string(mode)
+			b.TLSConfigKeyExchangeMode = &modeStr
+		}
+		b.TransportParams = refreshable.View(b.TransportParams, func(p refreshingclient.TransportParams) refreshingclient.TransportParams {
+			p.TLSConfigurationParams.KeyExchangeMode = string(mode)
 			return p
 		})
 		return nil

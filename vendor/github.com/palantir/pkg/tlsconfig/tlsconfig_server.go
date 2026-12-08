@@ -78,6 +78,16 @@ func ServerCipherSuites(cipherSuites ...uint16) ServerParam {
 	return serverParam(cipherSuitesParam(cipherSuites...))
 }
 
+// ServerKeyExchangeGroups sets the key exchange groups (TLS supported groups) supported by the server by setting
+// tls.Config.CurvePreferences, which, like tls.CurveID, is named after elliptic curves for legacy reasons. If this
+// parameter is not provided, the crypto/tls default key exchange groups are used. A non-empty list replaces the
+// crypto/tls defaults rather than adding to them, so the GODEBUG tlsmlkem and tlssecpmlkem settings no longer apply.
+// crypto/tls ignores the order of the list. DefaultKeyExchangeGroups returns the crypto/tls defaults with MLKEM1024
+// added.
+func ServerKeyExchangeGroups(groups ...tls.CurveID) ServerParam {
+	return serverParam(keyExchangeGroupsParam(groups...))
+}
+
 // ServerNextProtos sets the list of application level protocols supported by
 // the server e.g. "http/1.1" or "h2".
 func ServerNextProtos(protos ...string) ServerParam {

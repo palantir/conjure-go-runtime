@@ -73,13 +73,17 @@ type clientBuilder struct {
 }
 
 type httpClientBuilder struct {
-	ServiceName     refreshable.Refreshable[string]
-	Timeout         refreshable.Refreshable[time.Duration]
-	DialerParams    refreshable.Refreshable[refreshingclient.DialerParams]
-	TLSConfig       *tls.Config // If unset, config in TransportParams will be used.
-	TransportParams refreshable.Refreshable[refreshingclient.TransportParams]
-	TLSCABytes      refreshable.Refreshable[[][]byte] // Optional refreshable CA bytes to combine with TLSParams.
-	Middlewares     []Middleware
+	ServiceName  refreshable.Refreshable[string]
+	Timeout      refreshable.Refreshable[time.Duration]
+	DialerParams refreshable.Refreshable[refreshingclient.DialerParams]
+	TLSConfig    *tls.Config // If unset, config in TransportParams will be used.
+	// TLSConfigKeyExchangeMode is the TLS key exchange mode applied to TLSConfig when the client is built, after all
+	// params, so that later TLS version params cannot undo STRICT_PQ's TLS 1.3 requirement. It is nil if no mode was
+	// applied after the most recent WithTLSConfig.
+	TLSConfigKeyExchangeMode *string
+	TransportParams          refreshable.Refreshable[refreshingclient.TransportParams]
+	TLSCABytes               refreshable.Refreshable[[][]byte] // Optional refreshable CA bytes to combine with TLSParams.
+	Middlewares              []Middleware
 
 	DisableMetrics      refreshable.Refreshable[bool]
 	MetricsTagProviders []TagsProvider
@@ -123,6 +127,11 @@ func (b *httpClientBuilder) Build(ctx context.Context, params ...HTTPClientParam
 
 func (b *httpClientBuilder) getRefreshableTLSConfig(ctx context.Context) (refreshable.Validated[*refreshingclient.TLSConfig], error) {
 	if b.TLSConfig != nil {
+		if b.TLSConfigKeyExchangeMode != nil {
+			if err := refreshingclient.ApplyTLSKeyExchangeMode(b.TLSConfig, *b.TLSConfigKeyExchangeMode); err != nil {
+				return nil, werror.WrapWithContextParams(ctx, err, "failed to apply TLS key exchange mode")
+			}
+		}
 		refreshableOfStaticTLSConfig := refreshable.New(refreshingclient.WrapTLSConfig(b.TLSConfig))
 		validatedStaticTLSConfig, _, err := refreshable.Validate(ctx, refreshableOfStaticTLSConfig, func(ctx context.Context, cfg *refreshingclient.TLSConfig) error {
 			// No validation needed given validation is done when setting config
@@ -159,6 +168,7 @@ func (b *httpClientBuilder) getRefreshableTLSConfig(ctx context.Context) (refres
 			InsecureSkipVerify:    t1.TLSConfigurationParams.InsecureSkipVerify,
 			DynamicCertReload:     t1.TLSConfigurationParams.DynamicCertReload,
 			DisableSystemCertPool: t1.TLSConfigurationParams.DisableSystemCertPool,
+			KeyExchangeMode:       t1.TLSConfigurationParams.KeyExchangeMode,
 		}
 	})
 	if b.TLSCABytes != nil {
