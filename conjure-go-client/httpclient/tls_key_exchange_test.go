@@ -45,14 +45,15 @@ func TestMergeClientConfigTLSKeyExchange(t *testing.T) {
 }
 
 func TestHTTPClientTLSKeyExchangeConfig(t *testing.T) {
+	preferPQ := append(tlsconfig.PQKeyExchangeGroups(), tlsconfig.ClassicalKeyExchangeGroups()...)
 	for _, test := range []struct {
 		name           string
 		mode           httpclient.TLSKeyExchangeMode
 		expectedCurves []tls.CurveID
 		expectedMin    uint16
 	}{
-		{"unset", "", nil, tls.VersionTLS12},
-		{"PREFER_PQ", httpclient.TLSKeyExchangePreferPQ, nil, tls.VersionTLS12},
+		{"unset", "", preferPQ, tls.VersionTLS12},
+		{"PREFER_PQ", httpclient.TLSKeyExchangePreferPQ, preferPQ, tls.VersionTLS12},
 		{"STRICT_PQ", httpclient.TLSKeyExchangeStrictPQ, tlsconfig.PQKeyExchangeGroups(), tls.VersionTLS13},
 		{"CLASSICAL", httpclient.TLSKeyExchangeClassical, tlsconfig.ClassicalKeyExchangeGroups(), tls.VersionTLS12},
 	} {
@@ -74,11 +75,12 @@ func TestHTTPClientTLSKeyExchangeConfig(t *testing.T) {
 }
 
 func TestTLSKeyExchangeConfigRefresh(t *testing.T) {
+	preferPQ := append(tlsconfig.PQKeyExchangeGroups(), tlsconfig.ClassicalKeyExchangeGroups()...)
 	config := httpclient.ClientConfig{ServiceName: "test"}
 	configs := refreshable.New(config)
 	clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), configs)
 	require.NoError(t, err)
-	require.Nil(t, unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
+	require.Equal(t, preferPQ, unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
 
 	config.Security.TLSKeyExchangeMode = httpclient.TLSKeyExchangeStrictPQ
 	configs.Update(config)
@@ -139,12 +141,13 @@ func TestWithTLSKeyExchangeModeAndWithTLSConfig(t *testing.T) {
 		require.Equal(t, custom, original.CurvePreferences)
 		require.Equal(t, uint16(tls.VersionTLS12), original.MinVersion)
 	})
-	t.Run("PREFER_PQ after WithTLSConfig restores crypto/tls defaults", func(t *testing.T) {
+	t.Run("PREFER_PQ after WithTLSConfig applies PQ and classical groups", func(t *testing.T) {
 		client, err := httpclient.NewHTTPClientWithContext(t.Context(),
 			httpclient.WithTLSConfig(original),
 			httpclient.WithTLSKeyExchangeMode(httpclient.TLSKeyExchangePreferPQ))
 		require.NoError(t, err)
-		require.Nil(t, unwrapTransport(client.Transport).TLSClientConfig.CurvePreferences)
+		preferPQ := append(tlsconfig.PQKeyExchangeGroups(), tlsconfig.ClassicalKeyExchangeGroups()...)
+		require.Equal(t, preferPQ, unwrapTransport(client.Transport).TLSClientConfig.CurvePreferences)
 	})
 	t.Run("STRICT_PQ is not weakened by a later minimum version", func(t *testing.T) {
 		for name, params := range map[string][]httpclient.HTTPClientParam{
@@ -182,7 +185,7 @@ func TestWithTLSKeyExchangeModeHandshake(t *testing.T) {
 	}{
 		{name: "PREFER_PQ negotiates hybrid PQ", mode: httpclient.TLSKeyExchangePreferPQ, expectedCurve: tls.X25519MLKEM768, expectedVersion: tls.VersionTLS13},
 		{name: "PREFER_PQ falls back to classical", mode: httpclient.TLSKeyExchangePreferPQ, serverCurves: []tls.CurveID{tls.X25519}, expectedCurve: tls.X25519, expectedVersion: tls.VersionTLS13},
-		{name: "PREFER_PQ does not offer MLKEM1024", mode: httpclient.TLSKeyExchangePreferPQ, serverCurves: []tls.CurveID{tls.MLKEM1024}},
+		{name: "PREFER_PQ offers MLKEM1024", mode: httpclient.TLSKeyExchangePreferPQ, serverCurves: []tls.CurveID{tls.MLKEM1024}, expectedCurve: tls.MLKEM1024, expectedVersion: tls.VersionTLS13},
 		{name: "STRICT_PQ negotiates hybrid PQ", mode: httpclient.TLSKeyExchangeStrictPQ, expectedCurve: tls.X25519MLKEM768, expectedVersion: tls.VersionTLS13},
 		{name: "STRICT_PQ negotiates MLKEM1024", mode: httpclient.TLSKeyExchangeStrictPQ, serverCurves: []tls.CurveID{tls.MLKEM1024}, expectedCurve: tls.MLKEM1024, expectedVersion: tls.VersionTLS13},
 		{name: "STRICT_PQ rejects classical-only server", mode: httpclient.TLSKeyExchangeStrictPQ, serverCurves: tlsconfig.ClassicalKeyExchangeGroups()},

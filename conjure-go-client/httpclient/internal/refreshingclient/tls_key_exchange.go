@@ -39,16 +39,16 @@ func ValidateTLSKeyExchangeMode(mode string) error {
 }
 
 // ApplyTLSKeyExchangeMode configures the key exchange groups of config for mode. An empty mode is equivalent to
-// PREFER_PQ, which uses the crypto/tls default key exchange groups. STRICT_PQ raises the minimum TLS version to 1.3
-// because post-quantum key exchange is only defined for TLS 1.3, so it must be applied after the TLS version bounds
-// are set.
+// PREFER_PQ, which uses the union of tlsconfig.PQKeyExchangeGroups and tlsconfig.ClassicalKeyExchangeGroups.
+// STRICT_PQ raises the minimum TLS version to 1.3 because post-quantum key exchange is only defined for TLS 1.3, so
+// it must be applied after the TLS version bounds are set.
 func ApplyTLSKeyExchangeMode(config *tls.Config, mode string) error {
 	if err := ValidateTLSKeyExchangeMode(mode); err != nil {
 		return err
 	}
 	switch mode {
 	case "", TLSKeyExchangePreferPQ:
-		config.CurvePreferences = nil
+		config.CurvePreferences = append(tlsconfig.PQKeyExchangeGroups(), tlsconfig.ClassicalKeyExchangeGroups()...)
 	case TLSKeyExchangeStrictPQ:
 		if config.MaxVersion != 0 && config.MaxVersion < tls.VersionTLS13 {
 			return werror.Error("STRICT_PQ TLS key exchange mode requires TLS 1.3, but the maximum TLS version is lower",

@@ -22,8 +22,9 @@ import (
 type TLSKeyExchangeMode string
 
 const (
-	// TLSKeyExchangePreferPQ uses the crypto/tls default key exchange groups, which prefer hybrid post-quantum key
-	// exchange (X25519MLKEM768) with classical key exchange as a fallback. This is the default mode.
+	// TLSKeyExchangePreferPQ offers the union of tlsconfig.PQKeyExchangeGroups and
+	// tlsconfig.ClassicalKeyExchangeGroups, preferring post-quantum key exchange while retaining classical fallback.
+	// This is the default mode.
 	TLSKeyExchangePreferPQ TLSKeyExchangeMode = refreshingclient.TLSKeyExchangePreferPQ
 	// TLSKeyExchangeStrictPQ offers only post-quantum key exchange groups (tlsconfig.PQKeyExchangeGroups) and raises
 	// the minimum TLS version to 1.3, which also disables the TLS 1.2 fallback. Handshakes with servers that do not

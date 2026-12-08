@@ -25,6 +25,7 @@ import (
 
 func TestApplyTLSKeyExchangeMode(t *testing.T) {
 	custom := []tls.CurveID{tls.CurveP384}
+	preferPQ := append(tlsconfig.PQKeyExchangeGroups(), tlsconfig.ClassicalKeyExchangeGroups()...)
 	for _, test := range []struct {
 		name           string
 		mode           string
@@ -33,8 +34,8 @@ func TestApplyTLSKeyExchangeMode(t *testing.T) {
 		expectedMin    uint16
 		expectedErr    string
 	}{
-		{name: "empty uses crypto/tls defaults", config: &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: custom}, expectedMin: tls.VersionTLS12},
-		{name: "PREFER_PQ uses crypto/tls defaults", mode: TLSKeyExchangePreferPQ, config: &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: custom}, expectedMin: tls.VersionTLS12},
+		{name: "empty uses PQ and classical groups", config: &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: custom}, expectedCurves: preferPQ, expectedMin: tls.VersionTLS12},
+		{name: "PREFER_PQ uses PQ and classical groups", mode: TLSKeyExchangePreferPQ, config: &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: custom}, expectedCurves: preferPQ, expectedMin: tls.VersionTLS12},
 		{name: "STRICT_PQ", mode: TLSKeyExchangeStrictPQ, config: &tls.Config{MinVersion: tls.VersionTLS12}, expectedCurves: tlsconfig.PQKeyExchangeGroups(), expectedMin: tls.VersionTLS13},
 		{name: "STRICT_PQ with unset minimum", mode: TLSKeyExchangeStrictPQ, config: &tls.Config{}, expectedCurves: tlsconfig.PQKeyExchangeGroups(), expectedMin: tls.VersionTLS13},
 		{name: "STRICT_PQ with TLS 1.3 maximum", mode: TLSKeyExchangeStrictPQ, config: &tls.Config{MaxVersion: tls.VersionTLS13}, expectedCurves: tlsconfig.PQKeyExchangeGroups(), expectedMin: tls.VersionTLS13},
