@@ -44,6 +44,7 @@ const (
 	CipherTagKey              = "cipher"
 	NextProtocolTagKey        = "next_protocol"
 	TLSVersionTagKey          = "tls_version"
+	KeyExchangeTagKey         = "keyexchange"
 
 	MetricConnCreate      = "client.connection.create" // monotonic counter of each new request, tagged with reused:true or reused:false
 	MetricRequestInFlight = "client.request.in-flight"
@@ -212,6 +213,8 @@ func (h *metricsMiddleware) tlsTraceContext(ctx context.Context, registry metric
 			if err != nil {
 				registry.Meter(MetricTLSHandshakeFailure, tags...).Mark(1)
 			} else {
+				// Only successful handshakes are tagged because failed handshakes have no negotiated key exchange.
+				tags = append(tags, metrics.MustNewTag(KeyExchangeTagKey, KeyExchangeName(state)))
 				registry.Meter(MetricTLSHandshake, tags...).Mark(1)
 			}
 		},
