@@ -86,11 +86,9 @@ func ClientCipherSuites(cipherSuites ...uint16) ClientParam {
 }
 
 // ClientKeyExchangeGroups sets the key exchange groups (TLS supported groups) supported by the client by setting
-// tls.Config.CurvePreferences, which, like tls.CurveID, is named after elliptic curves for legacy reasons. If this
-// parameter is not provided, the crypto/tls default key exchange groups are used. A non-empty list replaces the
-// crypto/tls defaults rather than adding to them, so the GODEBUG tlsmlkem and tlssecpmlkem settings no longer apply.
-// crypto/tls ignores the order of the list. DefaultKeyExchangeGroups returns the crypto/tls defaults with MLKEM1024
-// added.
+// tls.Config.CurvePreferences (the TLS configuration field is named "CurvePreferences" and the type is "CurveID" for
+// legacy reasons -- they are the same as key exchange groups). If this parameter is not provided or is empty, the
+// crypto/tls default key exchange groups are used.
 func ClientKeyExchangeGroups(groups ...tls.CurveID) ClientParam {
 	return clientParam(keyExchangeGroupsParam(groups...))
 }
