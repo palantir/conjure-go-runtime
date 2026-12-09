@@ -44,8 +44,8 @@ github.com/palantir/pkg/safelong v1.4.0 h1:765EmHHD0ApXSZFu0ZsD3OKvpHJLJXXdj33YF
 github.com/palantir/pkg/safelong v1.4.0/go.mod h1:9UmhA0CFEeqJu6mDWEZZOn2i5IPHhBmxDdAc9xdPsco=
 github.com/palantir/pkg/safeyaml v1.2.0 h1:5IbhlQstu0JC4STfWvLiWex47sFtBHzxjEYbckpjEcY=
 github.com/palantir/pkg/safeyaml v1.2.0/go.mod h1:lcCo9iTDCRwrWJS79kF/zY3H8BGbrD+Sdb6TADK4nHI=
-github.com/palantir/pkg/tlsconfig v1.5.0 h1:7iKq61z3WV65DLCV0I+JBHXy3uhIg95/EVZCYjoxTCc=
-github.com/palantir/pkg/tlsconfig v1.5.0/go.mod h1:rTgz0hUOGBW5wLbEKniupfkoh1UNYqgpKopLVzIRaNE=
+github.com/palantir/pkg/tlsconfig v1.6.0 h1:7WbeBASiikckM+Es44hRUSPgXqhSbfpLYhZtIZ5nvQc=
+github.com/palantir/pkg/tlsconfig v1.6.0/go.mod h1:ac/3T2JXe/fYEOzCOe4Zrd0XB6jpQiZXUjgfFNaBJPI=
 github.com/palantir/pkg/transform v1.2.0 h1:ngTydiV5SUG9mfGxkYk1tH3Xi3vsohjqYqW8SxhqjJ0=
 github.com/palantir/pkg/transform v1.2.0/go.mod h1:p5lGLs0ah/iyB31ODlWIMp0SZibQV6HxSyJaM1L26dw=
 github.com/palantir/pkg/uuid v1.4.0 h1:Ll3zGWYrTYOkP35L62COcgK13GaCEf12RJ7Tkm6RiDw=

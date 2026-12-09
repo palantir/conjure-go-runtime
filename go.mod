@@ -12,7 +12,7 @@ require (
 	github.com/palantir/pkg/refreshable/v2 v2.9.0
 	github.com/palantir/pkg/retry v1.3.0
 	github.com/palantir/pkg/safejson v1.3.0
-	github.com/palantir/pkg/tlsconfig v1.5.0
+	github.com/palantir/pkg/tlsconfig v1.6.0
 	github.com/palantir/pkg/uuid v1.4.0
 	github.com/palantir/witchcraft-go-error v1.52.0
 	github.com/palantir/witchcraft-go-logging v1.76.0
