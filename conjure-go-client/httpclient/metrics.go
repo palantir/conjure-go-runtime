@@ -44,6 +44,7 @@ const (
 	CipherTagKey              = "cipher"
 	NextProtocolTagKey        = "next_protocol"
 	TLSVersionTagKey          = "tls_version"
+	KeyExchangeTagKey         = "keyexchange"
 
 	MetricConnCreate      = "client.connection.create" // monotonic counter of each new request, tagged with reused:true or reused:false
 	MetricRequestInFlight = "client.request.in-flight"
@@ -63,6 +64,23 @@ var (
 	metricTagFamilyTLSVerify  = metrics.MustNewTag(metricTagFamily, "tls_verify_error")
 	metricTagFamilyDNS        = metrics.MustNewTag(metricTagFamily, "dns_error")
 	metricTagFamilyConnection = metrics.MustNewTag(metricTagFamily, "connection_error")
+
+	// keyExchangeTags holds a precomputed tag for each value returned by KeyExchangeName so that tags are not
+	// constructed on every handshake.
+	keyExchangeTags = map[string]metrics.Tag{
+		keyExchangeNameSecP256r1:          metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameSecP256r1),
+		keyExchangeNameSecP384r1:          metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameSecP384r1),
+		keyExchangeNameSecP521r1:          metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameSecP521r1),
+		keyExchangeNameX25519:             metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameX25519),
+		keyExchangeNameX25519MLKEM768:     metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameX25519MLKEM768),
+		keyExchangeNameSecP256r1MLKEM768:  metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameSecP256r1MLKEM768),
+		keyExchangeNameSecP384r1MLKEM1024: metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameSecP384r1MLKEM1024),
+		keyExchangeNameMLKEM1024:          metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameMLKEM1024),
+		keyExchangeNameRSA:                metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameRSA),
+		keyExchangeNameNone:               metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameNone),
+		keyExchangeNameUnknown:            metrics.MustNewTag(KeyExchangeTagKey, keyExchangeNameUnknown),
+	}
+	keyExchangeTagUnknown = keyExchangeTags[keyExchangeNameUnknown]
 )
 
 // A TagsProvider returns metrics tags based on an http round trip.
@@ -212,10 +230,20 @@ func (h *metricsMiddleware) tlsTraceContext(ctx context.Context, registry metric
 			if err != nil {
 				registry.Meter(MetricTLSHandshakeFailure, tags...).Mark(1)
 			} else {
+				// Only successful handshakes are tagged because failed handshakes have no negotiated key exchange.
+				tags = append(tags, keyExchangeTag(state))
 				registry.Meter(MetricTLSHandshake, tags...).Mark(1)
 			}
 		},
 	})
+}
+
+// keyExchangeTag returns the precomputed key exchange tag for the connection.
+func keyExchangeTag(state tls.ConnectionState) metrics.Tag {
+	if tag, ok := keyExchangeTags[KeyExchangeName(state)]; ok {
+		return tag
+	}
+	return keyExchangeTagUnknown
 }
 
 func tlsVersionString(version uint16) string {

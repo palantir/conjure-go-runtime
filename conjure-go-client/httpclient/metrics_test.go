@@ -16,6 +16,7 @@ package httpclient_test
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -422,6 +423,77 @@ func TestMetricsMiddleware_SuccessfulTLSHandshake(t *testing.T) {
 	assert.True(t, attempt, "no tls handshake attempt registered")
 	assert.True(t, success, "no successful tls handshake attempt registered")
 	assert.False(t, failure, "failed tls handshake attempt registered")
+}
+
+func TestMetricsMiddleware_TLSHandshakeKeyExchange(t *testing.T) {
+	rsaKeyExchangeSuites := []uint16{tls.TLS_RSA_WITH_AES_128_GCM_SHA256}
+	for _, tc := range []struct {
+		name            string
+		serverTLSConfig *tls.Config
+		configureClient func(*tls.Config)
+		expectedKex     string
+	}{
+		{
+			name:            "default uses hybrid post-quantum key exchange",
+			configureClient: func(*tls.Config) {},
+			expectedKex:     "x25519mlkem768",
+		},
+		{
+			name: "classical curve",
+			configureClient: func(conf *tls.Config) {
+				conf.CurvePreferences = []tls.CurveID{tls.X25519}
+			},
+			expectedKex: "x25519",
+		},
+		{
+			name: "TLS 1.2 ECDHE",
+			configureClient: func(conf *tls.Config) {
+				conf.MaxVersion = tls.VersionTLS12
+			},
+			expectedKex: "x25519",
+		},
+		{
+			name:            "TLS 1.2 RSA key exchange",
+			serverTLSConfig: &tls.Config{CipherSuites: rsaKeyExchangeSuites},
+			configureClient: func(conf *tls.Config) {
+				conf.MaxVersion = tls.VersionTLS12
+				conf.CipherSuites = rsaKeyExchangeSuites
+			},
+			expectedKex: "rsa",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+			srv.TLS = tc.serverTLSConfig
+			srv.StartTLS()
+			defer srv.Close()
+
+			rootRegistry := metrics.NewRootMetricsRegistry()
+			ctx := metrics.WithRegistry(context.Background(), rootRegistry)
+			tlsConf, err := tlsconfig.NewClientConfig(tlsconfig.ClientRootCAs(tlsconfig.CertPoolFromCerts(srv.Certificate())))
+			require.NoError(t, err)
+			tc.configureClient(tlsConf)
+			client, err := httpclient.NewHTTPClient(httpclient.WithServiceName("test-service"), httpclient.WithMetrics(), httpclient.WithTLSConfig(tlsConf))
+			require.NoError(t, err)
+
+			req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
+			require.NoError(t, err)
+			req = req.WithContext(httpclient.ContextWithRPCMethodName(ctx, "test-endpoint"))
+
+			_, err = client.Do(req)
+			require.NoError(t, err)
+
+			success := false
+			rootRegistry.Each(func(name string, tags metrics.Tags, value metrics.MetricVal) {
+				if name == httpclient.MetricTLSHandshake {
+					success = true
+					// pkg/metrics lowercases tag keys that contain uppercase characters.
+					assert.Equal(t, tc.expectedKex, tags.ToMap()["keyexchange"])
+				}
+			})
+			assert.True(t, success, "no successful tls handshake attempt registered")
+		})
+	}
 }
 
 func TestMetricsMiddleware_FailedTLSHandshake(t *testing.T) {

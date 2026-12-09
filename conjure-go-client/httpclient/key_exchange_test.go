@@ -1,0 +1,108 @@
+// Copyright (c) 2026 Palantir Technologies. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package httpclient_test
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/palantir/conjure-go-runtime/v3/conjure-go-client/httpclient"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestKeyExchangeName(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		state    tls.ConnectionState
+		expected string
+	}{
+		{name: "P-256", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.CurveP256}, expected: "secp256r1"},
+		{name: "P-384", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.CurveP384}, expected: "secp384r1"},
+		{name: "P-521", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.CurveP521}, expected: "secp521r1"},
+		{name: "X25519", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.X25519}, expected: "x25519"},
+		{name: "X25519MLKEM768", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.X25519MLKEM768}, expected: "X25519MLKEM768"},
+		{name: "SecP256r1MLKEM768", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.SecP256r1MLKEM768}, expected: "SecP256r1MLKEM768"},
+		{name: "SecP384r1MLKEM1024", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.SecP384r1MLKEM1024}, expected: "SecP384r1MLKEM1024"},
+		{name: "MLKEM1024", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.MLKEM1024}, expected: "MLKEM1024"},
+		{name: "unrecognized CurveID", state: tls.ConnectionState{Version: tls.VersionTLS13, CurveID: 1234}, expected: "unknown"},
+		{name: "resumed TLS 1.3", state: tls.ConnectionState{Version: tls.VersionTLS13, DidResume: true, CurveID: tls.X25519MLKEM768}, expected: "X25519MLKEM768"},
+		{name: "resumed TLS 1.2", state: tls.ConnectionState{Version: tls.VersionTLS12, DidResume: true, CurveID: tls.X25519}, expected: "none"},
+		{name: "TLS 1.2 RSA key exchange", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_RSA_WITH_AES_128_GCM_SHA256}, expected: "rsa"},
+		{name: "TLS 1.2 ECDHE suite without CurveID", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256}, expected: "unknown"},
+		{name: "no negotiated state", expected: "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, httpclient.KeyExchangeName(tc.state))
+		})
+	}
+}
+
+// TestKeyExchangeNameHandshake verifies the names reported for handshakes performed by crypto/tls, including resumed
+// connections, for which crypto/tls reports the CurveID of the original handshake in TLS 1.2.
+func TestKeyExchangeNameHandshake(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		version         uint16
+		curve           tls.CurveID
+		expected        string
+		expectedResumed string
+	}{
+		{name: "TLS 1.3 X25519MLKEM768", version: tls.VersionTLS13, curve: tls.X25519MLKEM768, expected: "X25519MLKEM768", expectedResumed: "X25519MLKEM768"},
+		{name: "TLS 1.3 MLKEM1024", version: tls.VersionTLS13, curve: tls.MLKEM1024, expected: "MLKEM1024", expectedResumed: "MLKEM1024"},
+		{name: "TLS 1.2 P-256", version: tls.VersionTLS12, curve: tls.CurveP256, expected: "secp256r1", expectedResumed: "none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.NotFoundHandler())
+			server.TLS = &tls.Config{MaxVersion: tc.version, CurvePreferences: []tls.CurveID{tc.curve}}
+			server.StartTLS()
+			defer server.Close()
+
+			rootCAs := x509.NewCertPool()
+			rootCAs.AddCert(server.Certificate())
+			clientCfg := &tls.Config{
+				RootCAs:            rootCAs,
+				CurvePreferences:   []tls.CurveID{tc.curve},
+				ClientSessionCache: tls.NewLRUClientSessionCache(1),
+			}
+
+			first := handshakeState(t, server.Listener.Addr().String(), clientCfg)
+			require.False(t, first.DidResume)
+			assert.Equal(t, tc.expected, httpclient.KeyExchangeName(first))
+
+			resumed := handshakeState(t, server.Listener.Addr().String(), clientCfg)
+			require.True(t, resumed.DidResume)
+			assert.Equal(t, tc.expectedResumed, httpclient.KeyExchangeName(resumed))
+		})
+	}
+}
+
+func handshakeState(t *testing.T, addr string, cfg *tls.Config) tls.ConnectionState {
+	conn, err := tls.Dial("tcp", addr, cfg)
+	require.NoError(t, err)
+	defer func() {
+		_ = conn.Close()
+	}()
+	// TLS 1.3 session tickets are sent after the handshake, so a request is made to receive them before the
+	// connection is closed.
+	_, err = conn.Write([]byte("GET / HTTP/1.0\r\n\r\n"))
+	require.NoError(t, err)
+	_, err = conn.Read(make([]byte, 1))
+	require.NoError(t, err)
+	return conn.ConnectionState()
+}

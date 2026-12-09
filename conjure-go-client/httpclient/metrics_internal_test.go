@@ -78,3 +78,32 @@ func TestTagStatusFamily_ErrorClasses(t *testing.T) {
 		})
 	}
 }
+
+// TestKeyExchangeTags verifies that every value returned by KeyExchangeName has a precomputed tag that matches the
+// tag that would otherwise be constructed for it.
+func TestKeyExchangeTags(t *testing.T) {
+	var states []tls.ConnectionState
+	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+		for curve := range 1 << 16 {
+			states = append(states, tls.ConnectionState{Version: version, CurveID: tls.CurveID(curve)})
+		}
+		states = append(states, tls.ConnectionState{Version: version, DidResume: true, CurveID: tls.X25519})
+	}
+	states = append(states,
+		tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_RSA_WITH_AES_128_GCM_SHA256},
+		tls.ConnectionState{},
+	)
+
+	seen := make(map[string]struct{})
+	for _, state := range states {
+		name := KeyExchangeName(state)
+		seen[name] = struct{}{}
+		tag, ok := keyExchangeTags[name]
+		if !assert.True(t, ok, "no precomputed tag for key exchange %q", name) {
+			continue
+		}
+		assert.Equal(t, metrics.MustNewTag(KeyExchangeTagKey, name), tag)
+		assert.Equal(t, tag, keyExchangeTag(state))
+	}
+	assert.Len(t, keyExchangeTags, len(seen), "precomputed tags should match the values returned by KeyExchangeName")
+}
