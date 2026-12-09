@@ -50,8 +50,8 @@ github.com/palantir/pkg/transform v1.2.0 h1:ngTydiV5SUG9mfGxkYk1tH3Xi3vsohjqYqW8
 github.com/palantir/pkg/transform v1.2.0/go.mod h1:p5lGLs0ah/iyB31ODlWIMp0SZibQV6HxSyJaM1L26dw=
 github.com/palantir/pkg/uuid v1.4.0 h1:Ll3zGWYrTYOkP35L62COcgK13GaCEf12RJ7Tkm6RiDw=
 github.com/palantir/pkg/uuid v1.4.0/go.mod h1:GmZrosLPeGStpAzpI+Oan0AgdFkTvykCdEyVXrpby5M=
-github.com/palantir/witchcraft-go-error v1.52.0 h1:F8day0K4Gw27j2LBDaVfZwamJi1xgfrZzREFioGozYI=
-github.com/palantir/witchcraft-go-error v1.52.0/go.mod h1:0QtYJxZT4kImF23FvUBOXM9djDraot7nxlMBp2rvxkk=
+github.com/palantir/witchcraft-go-error v1.53.0 h1:qZ4f0MZO8EsdCVl9yd4lintD4idb3BVzAgAF2pwaTOM=
+github.com/palantir/witchcraft-go-error v1.53.0/go.mod h1:MwOgYH0JWRrLPBI/SbMLHi3Ib9wJ2zwzlgWKj5kodko=
 github.com/palantir/witchcraft-go-logging v1.76.0 h1:s1pXaAyA4SyHdMJ5Q4wg3IUKGtiTq8Oct8sWnwxA9qQ=
 github.com/palantir/witchcraft-go-logging v1.76.0/go.mod h1:pji3SsdQjGYF+P++SrBcxP1+taH0OAMHiNasQG73Jfk=
 github.com/palantir/witchcraft-go-params v1.52.0 h1:D0PaavCAkrpUSYuhAe7X0S2YFns6j8pZhiPWoUnjepA=
