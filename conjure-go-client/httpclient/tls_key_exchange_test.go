@@ -31,17 +31,33 @@ import (
 
 func TestTLSKeyExchangeModeYAML(t *testing.T) {
 	var config httpclient.ClientConfig
-	require.NoError(t, yaml.Unmarshal([]byte("security:\n  tls-key-exchange-mode: STRICT_PQ\n"), &config))
-	require.Equal(t, httpclient.TLSKeyExchangeStrictPQ, config.Security.TLSKeyExchangeMode)
+	require.NoError(t, yaml.UnmarshalStrict([]byte("tls-key-exchange-mode: STRICT_PQ\n"), &config))
+	require.Equal(t, httpclient.TLSKeyExchangeStrictPQ, config.TLSKeyExchangeMode)
+
+	// The mode is a client-level setting, as in conjure-java-runtime and conjure-rust-runtime, not a security setting.
+	require.Error(t, yaml.UnmarshalStrict([]byte("security:\n  tls-key-exchange-mode: STRICT_PQ\n"), &httpclient.ClientConfig{}))
+}
+
+func TestServicesConfigTLSKeyExchangeYAML(t *testing.T) {
+	var config httpclient.ServicesConfig
+	require.NoError(t, yaml.UnmarshalStrict([]byte(`
+tls-key-exchange-mode: CLASSICAL
+services:
+  foo:
+    tls-key-exchange-mode: STRICT_PQ
+  bar: {}
+`), &config))
+	require.Equal(t, httpclient.TLSKeyExchangeStrictPQ, config.ClientConfig("foo").TLSKeyExchangeMode)
+	require.Equal(t, httpclient.TLSKeyExchangeClassical, config.ClientConfig("bar").TLSKeyExchangeMode)
 }
 
 func TestMergeClientConfigTLSKeyExchange(t *testing.T) {
-	defaults := httpclient.ClientConfig{Security: httpclient.SecurityConfig{TLSKeyExchangeMode: httpclient.TLSKeyExchangeClassical}}
+	defaults := httpclient.ClientConfig{TLSKeyExchangeMode: httpclient.TLSKeyExchangeClassical}
 	merged := httpclient.MergeClientConfig(httpclient.ClientConfig{}, defaults)
-	require.Equal(t, httpclient.TLSKeyExchangeClassical, merged.Security.TLSKeyExchangeMode)
+	require.Equal(t, httpclient.TLSKeyExchangeClassical, merged.TLSKeyExchangeMode)
 
-	merged = httpclient.MergeClientConfig(httpclient.ClientConfig{Security: httpclient.SecurityConfig{TLSKeyExchangeMode: httpclient.TLSKeyExchangeStrictPQ}}, defaults)
-	require.Equal(t, httpclient.TLSKeyExchangeStrictPQ, merged.Security.TLSKeyExchangeMode)
+	merged = httpclient.MergeClientConfig(httpclient.ClientConfig{TLSKeyExchangeMode: httpclient.TLSKeyExchangeStrictPQ}, defaults)
+	require.Equal(t, httpclient.TLSKeyExchangeStrictPQ, merged.TLSKeyExchangeMode)
 }
 
 func TestHTTPClientTLSKeyExchangeConfig(t *testing.T) {
@@ -58,7 +74,7 @@ func TestHTTPClientTLSKeyExchangeConfig(t *testing.T) {
 		{"CLASSICAL", httpclient.TLSKeyExchangeClassical, tlsconfig.ClassicalKeyExchangeGroups(), tls.VersionTLS12},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			config := httpclient.ClientConfig{ServiceName: "test", Security: httpclient.SecurityConfig{TLSKeyExchangeMode: test.mode}}
+			config := httpclient.ClientConfig{ServiceName: "test", TLSKeyExchangeMode: test.mode}
 			client, err := httpclient.NewHTTPClientWithContext(t.Context(), httpclient.WithConfigForHTTPClient(config))
 			require.NoError(t, err)
 			clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), refreshable.New(config))
@@ -82,16 +98,16 @@ func TestTLSKeyExchangeConfigRefresh(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, preferPQ, unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
 
-	config.Security.TLSKeyExchangeMode = httpclient.TLSKeyExchangeStrictPQ
+	config.TLSKeyExchangeMode = httpclient.TLSKeyExchangeStrictPQ
 	configs.Update(config)
 	require.Equal(t, tlsconfig.PQKeyExchangeGroups(), unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
 
 	// An invalid update is rejected and the previous configuration is retained.
-	config.Security.TLSKeyExchangeMode = "STRICT"
+	config.TLSKeyExchangeMode = "STRICT"
 	configs.Update(config)
 	require.Equal(t, tlsconfig.PQKeyExchangeGroups(), unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
 
-	config.Security.TLSKeyExchangeMode = httpclient.TLSKeyExchangeClassical
+	config.TLSKeyExchangeMode = httpclient.TLSKeyExchangeClassical
 	configs.Update(config)
 	require.Equal(t, tlsconfig.ClassicalKeyExchangeGroups(), unwrapTransport(clients.Current().Transport).TLSClientConfig.CurvePreferences)
 }
@@ -101,12 +117,13 @@ func TestTLSKeyExchangeModeErrors(t *testing.T) {
 	require.ErrorContains(t, err, "unknown TLS key exchange mode")
 
 	_, err = httpclient.NewHTTPClientWithContext(t.Context(), httpclient.WithConfigForHTTPClient(httpclient.ClientConfig{
-		Security: httpclient.SecurityConfig{TLSKeyExchangeMode: "STRICT"},
+		TLSKeyExchangeMode: "STRICT",
 	}))
 	require.ErrorContains(t, err, "unknown TLS key exchange mode")
 
 	_, err = httpclient.NewHTTPClientWithContext(t.Context(), httpclient.WithConfigForHTTPClient(httpclient.ClientConfig{
-		Security: httpclient.SecurityConfig{TLSMaxVersion: new(uint16(tls.VersionTLS12)), TLSKeyExchangeMode: httpclient.TLSKeyExchangeStrictPQ},
+		Security:           httpclient.SecurityConfig{TLSMaxVersion: new(uint16(tls.VersionTLS12))},
+		TLSKeyExchangeMode: httpclient.TLSKeyExchangeStrictPQ,
 	}))
 	require.ErrorContains(t, err, "STRICT_PQ TLS key exchange mode requires TLS 1.3")
 

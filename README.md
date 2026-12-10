@@ -132,6 +132,8 @@ clients:
       - https://api-2a.example.com/api
       - https://api-2b.example.com/api
       - https://api-2c.example.com/api
+      # Offer only post-quantum TLS key exchange groups to api-2 (PREFER_PQ, STRICT_PQ, or CLASSICAL; default PREFER_PQ).
+      tls-key-exchange-mode: STRICT_PQ
 ```
 
 ## Retry Behavior
