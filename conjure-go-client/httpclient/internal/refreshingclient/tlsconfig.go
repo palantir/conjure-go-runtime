@@ -38,6 +38,7 @@ type TLSParams struct {
 	InsecureSkipVerify    bool
 	DynamicCertReload     bool
 	DisableSystemCertPool bool
+	KeyExchangeMode       string
 }
 
 // TLSConfig hides live TLS state from reflect.DeepEqual. Reusing the pointer
@@ -120,5 +121,8 @@ func NewTLSConfig(ctx context.Context, p TLSParams) (*tls.Config, error) {
 	}
 	tlsConfig.MaxVersion = p.MaxVersion
 	tlsConfig.ServerName = p.ServerName
+	if err := ApplyTLSKeyExchangeMode(tlsConfig, p.KeyExchangeMode); err != nil {
+		return nil, werror.WrapWithContextParams(ctx, err, "failed to build tlsConfig")
+	}
 	return tlsConfig, nil
 }

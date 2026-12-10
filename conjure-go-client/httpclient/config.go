@@ -59,6 +59,9 @@ type ClientConfig struct {
 	// DisableTLS12Fallback, if true, disables retrying a timed-out TLS 1.3-capable handshake with TLS 1.2.
 	// See WithDisableTLS12FallbackOnTimeout for fallback eligibility and latency considerations.
 	DisableTLS12Fallback *bool `json:"disable-tls12-fallback,omitempty" yaml:"disable-tls12-fallback,omitempty"`
+	// TLSKeyExchangeMode sets the TLS key exchange mode: PREFER_PQ, STRICT_PQ, or CLASSICAL. See TLSKeyExchangeMode.
+	// If unset, the client uses PREFER_PQ.
+	TLSKeyExchangeMode TLSKeyExchangeMode `json:"tls-key-exchange-mode,omitempty" yaml:"tls-key-exchange-mode,omitempty"`
 	// ProxyFromEnvironment enables reading HTTP proxy information from environment variables.
 	// See 'http.ProxyFromEnvironment' documentation for specific behavior.
 	ProxyFromEnvironment *bool `json:"proxy-from-environment,omitempty" yaml:"proxy-from-environment,omitempty"`
@@ -247,6 +250,9 @@ func MergeClientConfig(conf, defaults ClientConfig) ClientConfig {
 	if conf.DisableTLS12Fallback == nil {
 		conf.DisableTLS12Fallback = defaults.DisableTLS12Fallback
 	}
+	if conf.TLSKeyExchangeMode == "" {
+		conf.TLSKeyExchangeMode = defaults.TLSKeyExchangeMode
+	}
 	if conf.ProxyFromEnvironment == nil {
 		conf.ProxyFromEnvironment = defaults.ProxyFromEnvironment
 	}
@@ -421,6 +427,10 @@ func getClientTLSParams(c ClientConfig) []ClientParam {
 	if c.Security.TLSMaxVersion != nil {
 		params = append(params, WithTLSMaxVersion(*c.Security.TLSMaxVersion))
 	}
+	// Applied after the TLS version bounds because STRICT_PQ requires TLS 1.3.
+	if c.TLSKeyExchangeMode != "" {
+		params = append(params, WithTLSKeyExchangeMode(c.TLSKeyExchangeMode))
+	}
 	if derefPtr(c.Security.InsecureSkipVerify, false) {
 		params = append(params, WithTLSInsecureSkipVerify())
 	}
@@ -461,6 +471,7 @@ func newValidatedClientParamsFromConfig(ctx context.Context, config ClientConfig
 			InsecureSkipVerify:    derefPtr(config.Security.InsecureSkipVerify, false),
 			DynamicCertReload:     derefPtr(config.Security.DynamicCertReload, false),
 			DisableSystemCertPool: derefPtr(config.Security.DisableSystemCertPool, false),
+			KeyExchangeMode:       string(config.TLSKeyExchangeMode),
 		},
 	}
 
