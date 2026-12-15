@@ -111,7 +111,7 @@ func (b *httpClientBuilder) Build(ctx context.Context, params ...HTTPClientParam
 
 	// Create dialer and transport
 	dialer := refreshingclient.NewRefreshableDialer(ctx, b.DialerParams)
-	transport := refreshingclient.NewRefreshableTransport(ctx, b.TransportParams, refreshableConfig, dialer)
+	transport := refreshingclient.NewRefreshableTransport(ctx, withDefaultProxyUserAgent(b.TransportParams), refreshableConfig, dialer)
 	// The default User-Agent middleware is the innermost layer so that any User-Agent set by an
 	// outer middleware or client param takes precedence.
 	transport = wrapTransport(transport, newDefaultUserAgentMiddleware(b.ServiceName, b.DisableMetrics))
