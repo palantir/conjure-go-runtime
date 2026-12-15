@@ -68,6 +68,7 @@ type ClientConfig struct {
 	// ProxyURL uses the provided URL for proxying the request. Schemes http, https, and socks5 are supported.
 	ProxyURL *string `json:"proxy-url,omitempty" yaml:"proxy-url,omitempty"`
 	// ProxyUserAgent sets the User-Agent header sent on CONNECT requests to an HTTP(S) proxy.
+	// If unset, this defaults to a name derived from the running binary's main module path.
 	ProxyUserAgent *string `json:"proxy-user-agent,omitempty" yaml:"proxy-user-agent,omitempty"`
 
 	// MaxNumRetries controls the number of times the client will retry retryable failures.

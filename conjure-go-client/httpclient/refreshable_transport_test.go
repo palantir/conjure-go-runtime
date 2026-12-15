@@ -91,6 +91,11 @@ func TestHTTPClientProxyURLOverrides(t *testing.T) {
 }
 
 func TestHTTPClientProxyUserAgentRefresh(t *testing.T) {
+	defaultClient, err := httpclient.NewHTTPClient()
+	require.NoError(t, err)
+	defaultProxyConnectHeader := unwrapTransport(defaultClient.Transport).ProxyConnectHeader
+	require.NotEmpty(t, defaultProxyConnectHeader.Get("User-Agent"))
+
 	config := httpclient.ClientConfig{ServiceName: "test", ProxyUserAgent: new("my-service/1.0.0")}
 	configs := refreshable.New(config)
 	clients, err := httpclient.NewHTTPClientFromRefreshableConfig(t.Context(), configs)
@@ -106,7 +111,7 @@ func TestHTTPClientProxyUserAgentRefresh(t *testing.T) {
 		current := unwrapTransport(clients.Current().Transport)
 		require.NotSame(t, initial, current)
 		if proxyUserAgent == nil {
-			require.Nil(t, current.ProxyConnectHeader)
+			require.Equal(t, defaultProxyConnectHeader, current.ProxyConnectHeader)
 		} else {
 			require.Equal(t, http.Header{"User-Agent": {*proxyUserAgent}}, current.ProxyConnectHeader)
 		}

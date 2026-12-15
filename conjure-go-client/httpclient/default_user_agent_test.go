@@ -157,3 +157,47 @@ func TestDefaultUserAgentMiddleware(t *testing.T) {
 		})
 	})
 }
+
+func TestDefaultProxyUserAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		params   []HTTPClientParam
+		expected string
+	}{
+		{
+			name:     "no explicit proxy user agent set",
+			expected: defaultUserAgent(),
+		},
+		{
+			name:     "explicit proxy user agent wins",
+			params:   []HTTPClientParam{WithProxyUserAgent("explicit-proxy-agent")},
+			expected: "explicit-proxy-agent",
+		},
+		{
+			name:     "explicit request user agent does not change proxy user agent",
+			params:   []HTTPClientParam{WithUserAgent("explicit-agent")},
+			expected: defaultUserAgent(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var observedUserAgent string
+			proxy := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodConnect {
+					observedUserAgent = req.Header.Get("User-Agent")
+				}
+				rw.WriteHeader(http.StatusForbidden)
+			}))
+			defer proxy.Close()
+
+			client, err := NewHTTPClient(append([]HTTPClientParam{WithProxyURL(proxy.URL)}, tc.params...)...)
+			require.NoError(t, err)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com", nil)
+			require.NoError(t, err)
+			_, err = client.Do(req)
+			require.Error(t, err)
+
+			assert.Equal(t, tc.expected, observedUserAgent)
+		})
+	}
+}

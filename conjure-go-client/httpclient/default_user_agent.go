@@ -20,6 +20,7 @@ import (
 	"runtime/debug"
 	"sync"
 
+	"github.com/palantir/conjure-go-runtime/v3/conjure-go-client/httpclient/internal/refreshingclient"
 	"github.com/palantir/pkg/metrics"
 	"github.com/palantir/pkg/refreshable/v2"
 	"golang.org/x/mod/module"
@@ -87,4 +88,14 @@ func (m *defaultUserAgentMiddleware) RoundTrip(req *http.Request, next http.Roun
 		}
 	}
 	return next.RoundTrip(req)
+}
+
+func withDefaultProxyUserAgent(params refreshable.Refreshable[refreshingclient.TransportParams]) refreshable.Refreshable[refreshingclient.TransportParams] {
+	userAgent := defaultUserAgent()
+	return refreshable.View(params, func(p refreshingclient.TransportParams) refreshingclient.TransportParams {
+		if p.ProxyUserAgent == nil {
+			p.ProxyUserAgent = &userAgent
+		}
+		return p
+	})
 }

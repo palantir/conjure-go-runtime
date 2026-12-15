@@ -120,7 +120,7 @@ func TestBuilder(t *testing.T) {
 			Param: nil,
 			Test: func(t *testing.T, client *clientImpl) {
 				transport, _ := unwrapTransport(client.client.Current().Transport)
-				assert.Nil(t, transport.ProxyConnectHeader)
+				assert.Equal(t, http.Header{"User-Agent": {defaultUserAgent()}}, transport.ProxyConnectHeader)
 			},
 		},
 		{
