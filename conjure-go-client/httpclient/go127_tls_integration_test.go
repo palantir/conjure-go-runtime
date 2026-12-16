@@ -27,12 +27,10 @@ import (
 	"encoding/binary"
 	"encoding/pem"
 	"fmt"
-	goversion "go/version"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -43,27 +41,12 @@ import (
 )
 
 const (
-	signatureAlgorithmsCertExtension = 0x0032
-	supportedVersionsExtension       = 0x002b
-	mldsa44                          = 0x0904
-	mldsa65                          = 0x0905
-	mldsa87                          = 0x0906
+	supportedVersionsExtension = 0x002b
 )
 
-// TestGo127TLS13HandshakeRegression reproduces https://github.com/golang/go/issues/79626 and
-// https://github.com/golang/go/issues/81199 without relying on an external service. The server models
-// the non-compliant middlebox from those issues: it stops responding when a
-// TLS 1.3 ClientHello advertises an ML-DSA algorithm in the
-// signature_algorithms_cert extension.
-//
-// Go 1.26 does not advertise those algorithms and completes TLS 1.3. Go 1.27
-// advertises them, times out, and falls back to a new TLS 1.2 connection.
-// Restricting either toolchain to TLS 1.2 succeeds and provides a control case.
-func TestGo127TLS13HandshakeRegression(t *testing.T) {
-	goVersion := runtime.Version()
-	require.True(t, goversion.IsValid(goVersion), "invalid Go version %q", goVersion)
-	isGo127OrLater := goversion.Compare(goversion.Lang(goVersion), "go1.27") >= 0
-
+// TestTLS13HandshakeFallback verifies the TLS 1.2 fallback without depending on the contents of a particular Go
+// toolchain's ClientHello. The server models a non-compliant middlebox that stops responding to TLS 1.3 ClientHellos.
+func TestTLS13HandshakeFallback(t *testing.T) {
 	t.Run("TLS 1.3", func(t *testing.T) {
 		server := newClientHelloIntolerantServer(t)
 		client := newInMemoryServerClient(t, server.URL(), 0)
@@ -71,38 +54,24 @@ func TestGo127TLS13HandshakeRegression(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp)
 		require.NotNil(t, resp.TLS)
-		if isGo127OrLater {
-			require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
-			require.True(t, <-server.rejectedClientHello, "server did not observe the incompatible ClientHello")
-			require.False(t, <-server.rejectedClientHello, "server rejected the TLS 1.2 fallback ClientHello")
+		require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
+		require.True(t, <-server.rejectedClientHello, "server did not observe the incompatible ClientHello")
+		require.False(t, <-server.rejectedClientHello, "server rejected the TLS 1.2 fallback ClientHello")
 
-			resp, err = requestInMemoryServer(t, client)
-			require.NoError(t, err)
-			require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
-			require.False(t, <-server.rejectedClientHello, "cached route retried the incompatible ClientHello")
-			return
-		}
-
-		require.Equal(t, uint16(tls.VersionTLS13), resp.TLS.Version)
-		require.False(t, <-server.rejectedClientHello)
+		resp, err = requestInMemoryServer(t, client)
+		require.NoError(t, err)
+		require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
+		require.False(t, <-server.rejectedClientHello, "cached route retried the incompatible ClientHello")
 	})
 
 	t.Run("fallback disabled", func(t *testing.T) {
 		server := newClientHelloIntolerantServer(t)
 		client := newInMemoryServerClient(t, server.URL(), 0, httpclient.WithDisableTLS12FallbackOnTimeout())
 		resp, err := requestInMemoryServer(t, client)
-		if isGo127OrLater {
-			require.Error(t, err)
-			require.Nil(t, resp)
-			require.Contains(t, err.Error(), "TLS handshake timeout")
-			require.True(t, <-server.rejectedClientHello)
-			return
-		}
-
-		require.NoError(t, err)
-		require.NotNil(t, resp)
-		require.Equal(t, uint16(tls.VersionTLS13), resp.TLS.Version)
-		require.False(t, <-server.rejectedClientHello)
+		require.Error(t, err)
+		require.Nil(t, resp)
+		require.Contains(t, err.Error(), "TLS handshake timeout")
+		require.True(t, <-server.rejectedClientHello)
 	})
 
 	t.Run("TLS 1.2 control", func(t *testing.T) {
@@ -125,14 +94,9 @@ func TestGo127TLS13HandshakeRegression(t *testing.T) {
 		}))
 		require.NoError(t, err)
 		require.NotNil(t, resp)
-		if isGo127OrLater {
-			require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
-			require.True(t, <-server.rejectedClientHello)
-			require.False(t, <-server.rejectedClientHello)
-		} else {
-			require.Equal(t, uint16(tls.VersionTLS13), resp.TLS.Version)
-			require.False(t, <-server.rejectedClientHello)
-		}
+		require.Equal(t, uint16(tls.VersionTLS12), resp.TLS.Version)
+		require.True(t, <-server.rejectedClientHello)
+		require.False(t, <-server.rejectedClientHello)
 		received := <-server.receivedRequests
 		require.Equal(t, http.MethodPost, received.method)
 		require.Equal(t, body, received.body)
@@ -147,32 +111,16 @@ func TestGo127TLS13HandshakeRegression(t *testing.T) {
 		resp, err := requestInMemoryServerPost(t, client, httpclient.RequestBodyStreamOnce(func() io.ReadCloser {
 			return io.NopCloser(bodyReader)
 		}))
-		if isGo127OrLater {
-			require.Error(t, err)
-			require.Nil(t, resp)
-			require.Contains(t, err.Error(), "TLS handshake timeout")
-			require.True(t, <-server.rejectedClientHello)
-			require.Equal(t, len(body), bodyReader.Len(), "body was read before the TLS handshake completed")
-			require.Empty(t, server.receivedRequests)
-			return
-		}
-
-		require.NoError(t, err)
-		require.NotNil(t, resp)
-		require.Equal(t, uint16(tls.VersionTLS13), resp.TLS.Version)
-		require.False(t, <-server.rejectedClientHello)
-		received := <-server.receivedRequests
-		require.Equal(t, http.MethodPost, received.method)
-		require.Equal(t, body, received.body)
+		require.Error(t, err)
+		require.Nil(t, resp)
+		require.Contains(t, err.Error(), "TLS handshake timeout")
+		require.True(t, <-server.rejectedClientHello)
+		require.Equal(t, len(body), bodyReader.Len(), "body was read before the TLS handshake completed")
+		require.Empty(t, server.receivedRequests)
 	})
 }
 
-func TestGo127TLSFallbackMetric(t *testing.T) {
-	goVersion := runtime.Version()
-	if !goversion.IsValid(goVersion) || goversion.Compare(goversion.Lang(goVersion), "go1.27") < 0 {
-		t.Skip("Go 1.27 or later ClientHello is required to exercise the fallback")
-	}
-
+func TestTLSFallbackMetric(t *testing.T) {
 	server := newClientHelloIntolerantServer(t)
 	client, err := httpclient.NewClient(
 		httpclient.WithBaseURLs([]string{server.URL()}),
@@ -285,7 +233,7 @@ func (s *clientHelloIntolerantServer) serveConnection(conn net.Conn, tlsConfig *
 	if err != nil {
 		return
 	}
-	reject := clientHelloOffersTLS13(record) && clientHelloAdvertisesMLDSACertSignature(record)
+	reject := clientHelloOffersTLS13(record)
 	s.rejectedClientHello <- reject
 	if reject {
 		// Model the affected middleboxes: keep the TCP connection open but do
@@ -346,24 +294,6 @@ func clientHelloOffersTLS13(record []byte) bool {
 	}
 	for versions = versions[1 : 1+versions[0]]; len(versions) >= 2; versions = versions[2:] {
 		if binary.BigEndian.Uint16(versions[:2]) == tls.VersionTLS13 {
-			return true
-		}
-	}
-	return false
-}
-
-func clientHelloAdvertisesMLDSACertSignature(record []byte) bool {
-	extensions, ok := clientHelloExtensions(record)
-	if !ok {
-		return false
-	}
-	algorithms, ok := extensions[signatureAlgorithmsCertExtension]
-	if !ok || len(algorithms) < 2 || int(binary.BigEndian.Uint16(algorithms[:2]))+2 > len(algorithms) {
-		return false
-	}
-	for algorithms = algorithms[2 : 2+binary.BigEndian.Uint16(algorithms[:2])]; len(algorithms) >= 2; algorithms = algorithms[2:] {
-		switch binary.BigEndian.Uint16(algorithms[:2]) {
-		case mldsa44, mldsa65, mldsa87:
 			return true
 		}
 	}
